@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>堆積と侵食のシミュレーター | 流水の3つのはたらき</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans JP & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans JP', 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overscroll-behavior: none;
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+        /* カスタムレンジスライダー */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 3px;
+            background: #334155;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            margin-top: -5px;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+            transition: transform 0.1s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        canvas {
+            touch-action: none;
+            user-select: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+        <div class="flex items-center gap-3">
+            <div class="bg-sky-500/20 border border-sky-400/30 p-2 rounded-xl text-sky-400">
+                <i data-lucide="waves" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                    堆積と侵食のシミュレーター
+                    <span class="hidden sm:inline-block text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">地学・地形変化</span>
+                </h1>
+                <p class="text-xs text-slate-400 hidden sm:block">流水による「侵食・運搬・堆積」と扇状地・三角州の形成を観察しよう</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button id="btn-guide" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs sm:text-sm font-medium transition">
+                <i data-lucide="book-open" class="w-4 h-4"></i>
+                <span>流水のはたらき解説</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 flex flex-col lg:flex-row gap-4 p-3 sm:p-4 max-w-[1600px] w-full mx-auto">
+        
+        <!-- 左側：シミュレーションキャンバス & 凡例 -->
+        <div class="flex-1 flex flex-col gap-3 min-w-0">
+            
+            <!-- ツールバー（キャンバス上部） -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-lg">
+                <!-- マウス/タッチ操作ツール選択 -->
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs text-slate-400 font-medium px-1.5 hidden sm:inline">操作ツール:</span>
+                    <button data-tool="rain" class="tool-btn active flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-sky-600 text-white shadow-md shadow-sky-950/50">
+                        <i data-lucide="cloud-rain" class="w-4 h-4"></i>
+                        <span>雨・水流</span>
+                    </button>
+                    <button data-tool="raise" class="tool-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-slate-800 hover:bg-slate-700 text-slate-300">
+                        <i data-lucide="mountain" class="w-4 h-4 text-amber-400"></i>
+                        <span>隆起・盛り土</span>
+                    </button>
+                    <button data-tool="lower" class="tool-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-slate-800 hover:bg-slate-700 text-slate-300">
+                        <i data-lucide="arrow-down-to-line" class="w-4 h-4 text-rose-400"></i>
+                        <span>掘削・沈降</span>
+                    </button>
+                </div>
+
+                <!-- 再生・連続降雨・リセット -->
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-continuous-rain" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-sky-500/20 text-sky-300 border border-sky-500/40">
+                        <i data-lucide="cloud-drizzle" class="w-4 h-4"></i>
+                        <span>連続降雨: <strong id="rain-status-text">ON</strong></span>
+                    </button>
+                    <button id="btn-play-pause" class="flex items-center justify-center p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="再生 / 一時停止">
+                        <i id="icon-play-pause" data-lucide="pause" class="w-4 h-4"></i>
+                    </button>
+                    <button id="btn-reset" class="flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 hover:text-rose-300 hover:border-rose-800/50 text-slate-300 border border-slate-700 text-xs sm:text-sm font-medium transition" title="現在の地形プリセットをリセット">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">リセット</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- キャンバスコンテナ -->
+            <div id="canvas-wrapper" class="relative w-full h-[360px] sm:h-[460px] lg:h-[540px] rounded-2xl overflow-hidden border border-slate-800 bg-slate-900 shadow-2xl">
+                <canvas id="simCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+                
+                <!-- キャンバス内オーバーレイ統計（左上） -->
+                <div class="absolute top-3 left-3 bg-slate-950/75 backdrop-blur-md border border-slate-800/80 rounded-xl p-2.5 text-xs pointer-events-none flex flex-col gap-1.5 shadow-lg">
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-slate-400">総侵食量:</span>
+                        <span id="stat-eroded" class="font-mono font-bold text-rose-400">0 m³</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-slate-400">総堆積量:</span>
+                        <span id="stat-deposited" class="font-mono font-bold text-amber-400">0 m³</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-slate-400">水粒子数:</span>
+                        <span id="stat-particles" class="font-mono font-semibold text-sky-400">0</span>
+                    </div>
+                </div>
+
+                <!-- 現在のツールヒント（右上） -->
+                <div id="tool-hint" class="absolute top-3 right-3 bg-slate-950/75 backdrop-blur-md border border-slate-800/80 rounded-xl px-3 py-1.5 text-xs text-slate-300 pointer-events-none hidden sm:block">
+                    画面をドラッグして雨を降らせます
+                </div>
+            </div>
+
+            <!-- 凡例（レジェンド）パネル -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-[#4a423b] border border-slate-600 inline-block"></span>
+                        <span class="text-slate-300 font-medium">基盤岩 (Bedrock)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-[#d99b52] border border-amber-300/40 inline-block"></span>
+                        <span class="text-slate-300 font-medium">堆積土砂 (Sediment)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded-full bg-sky-400 inline-block shadow-[0_0_6px_#38bdf8]"></span>
+                        <span class="text-slate-300 font-medium">水・水流 (Water)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded-full bg-amber-300 inline-block"></span>
+                        <span class="text-slate-300 font-medium">運搬中の土砂 (Suspended)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-5 h-0.5 border-t-2 border-dashed border-white/70 inline-block"></span>
+                        <span class="text-slate-300 font-medium">初期地形ライン</span>
+                    </div>
+                </div>
+                <div class="text-slate-400 text-[11px]">
+                    ※ 流速が速いと削り（侵食）、緩やかになると積もります（堆積）
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：コントロールパネル -->
+        <aside class="w-full lg:w-80 xl:w-96 flex flex-col gap-3 shrink-0">
+            
+            <!-- 地形プリセット選択 -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                <h2 class="text-sm font-bold text-slate-200 mb-3 flex items-center gap-2">
+                    <i data-lucide="map" class="w-4 h-4 text-emerald-400"></i>
+                    <span>地形プリセット</span>
+                </h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <button data-preset="slope_plain" class="preset-btn active text-left p-2.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 text-emerald-200 transition">
+                        <div class="text-xs font-bold">急斜面と平野</div>
+                        <div class="text-[10px] text-emerald-300/80 mt-0.5">扇状地の形成に最適</div>
+                    </button>
+                    <button data-preset="mountain_valley" class="preset-btn text-left p-2.5 rounded-xl border border-slate-800 bg-slate-800/60 hover:bg-slate-800 text-slate-300 transition">
+                        <div class="text-xs font-bold">山と谷（V字谷）</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">上流の激しい侵食</div>
+                    </button>
+                    <button data-preset="basin_lake" class="preset-btn text-left p-2.5 rounded-xl border border-slate-800 bg-slate-800/60 hover:bg-slate-800 text-slate-300 transition">
+                        <div class="text-xs font-bold">盆地・湖と河口</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">湖底堆積と三角州</div>
+                    </button>
+                    <button data-preset="random" class="preset-btn text-left p-2.5 rounded-xl border border-slate-800 bg-slate-800/60 hover:bg-slate-800 text-slate-300 transition">
+                        <div class="text-xs font-bold">ランダム地形</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">複雑な起伏の浸食</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- パラメータ調整スライダー -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg flex-1 flex flex-col justify-between gap-4">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-200 mb-3.5 flex items-center gap-2">
+                        <i data-lucide="sliders" class="w-4 h-4 text-sky-400"></i>
+                        <span>環境・地質パラメータ</span>
+                    </h2>
+
+                    <div class="space-y-4">
+                        <!-- 降雨量 -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="slider-rain" class="text-slate-300 font-medium">降雨量 (Rainfall)</label>
+                                <span id="val-rain" class="font-mono text-sky-400 font-bold">標準 (50%)</span>
+                            </div>
+                            <input type="range" id="slider-rain" min="5" max="100" value="50" class="w-full">
+                        </div>
+
+                        <!-- 侵食力 -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="slider-erosion" class="text-slate-300 font-medium">侵食力 (Erosion Rate)</label>
+                                <span id="val-erosion" class="font-mono text-rose-400 font-bold">標準 (1.0x)</span>
+                            </div>
+                            <input type="range" id="slider-erosion" min="10" max="250" value="100" class="w-full">
+                        </div>
+
+                        <!-- 堆積しやすさ -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="slider-deposition" class="text-slate-300 font-medium">堆積しやすさ (Deposition)</label>
+                                <span id="val-deposition" class="font-mono text-amber-400 font-bold">標準 (1.0x)</span>
+                            </div>
+                            <input type="range" id="slider-deposition" min="10" max="250" value="100" class="w-full">
+                        </div>
+
+                        <!-- 基盤岩の硬さ -->
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label for="slider-hardness" class="text-slate-300 font-medium">基盤岩の硬さ (Hardness)</label>
+                                <span id="val-hardness" class="font-mono text-emerald-400 font-bold">普通 (60%)</span>
+                            </div>
+                            <input type="range" id="slider-hardness" min="10" max="95" value="60" class="w-full">
+                            <p class="text-[10px] text-slate-400 mt-1">※ 堆積した土砂は基盤岩よりも柔らかく削れやすい性質があります</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 観察のポイントボックス -->
+                <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs space-y-1.5">
+                    <div class="font-bold text-sky-300 flex items-center gap-1.5">
+                        <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
+                        <span>観察のポイント</span>
+                    </div>
+                    <p id="observation-tip" class="text-slate-300 leading-relaxed text-[11px]">
+                        「急斜面と平野」では、山から流れ出た水が平地に出た瞬間に急に遅くなり、運んできた土砂を扇状に堆積させます（<strong>扇状地</strong>の形成）。
+                    </p>
+                </div>
+            </div>
+
+        </aside>
+    </main>
+
+    <!-- 解説モーダル（流水の3つのはたらき） -->
+    <div id="guide-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i data-lucide="waves" class="w-5 h-5 text-sky-400"></i>
+                    <span>流水の3つのはたらきと地形</span>
+                </h3>
+                <button id="btn-close-guide" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+                <div class="bg-rose-950/30 border border-rose-500/30 rounded-xl p-3.5">
+                    <h4 class="font-bold text-rose-300 mb-1 flex items-center gap-1.5">
+                        <span class="bg-rose-500/20 px-2 py-0.5 rounded text-xs">1</span>
+                        侵食（しんしょく）
+                    </h4>
+                    <p class="text-xs text-slate-300">
+                        流れる水が川底や川岸の岩石・土砂を削り取るはたらきです。傾きが急で水の流れが速い<strong>上流（山地）</strong>で活発におこり、深い<strong>V字谷</strong>をつくります。
+                    </p>
+                </div>
+
+                <div class="bg-sky-950/30 border border-sky-500/30 rounded-xl p-3.5">
+                    <h4 class="font-bold text-sky-300 mb-1 flex items-center gap-1.5">
+                        <span class="bg-sky-500/20 px-2 py-0.5 rounded text-xs">2</span>
+                        運搬（うんぱん）
+                    </h4>
+                    <p class="text-xs text-slate-300">
+                        削り取った石や砂、泥を下流へと押し流して運ぶはたらきです。流れが速いほど大きな石まで運ぶことができ、下流に行くほど角が取れて丸くなります。
+                    </p>
+                </div>
+
+                <div class="bg-amber-950/30 border border-amber-500/30 rounded-xl p-3.5">
+                    <h4 class="font-bold text-amber-300 mb-1 flex items-center gap-1.5">
+                        <span class="bg-amber-500/20 px-2 py-0.5 rounded text-xs">3</span>
+                        堆積（たいせき）
+                    </h4>
+                    <p class="text-xs text-slate-300">
+                        流れがゆるやかになった場所で、運んできた土砂を積もらせるはたらきです。
+                        <br>• 山から平地に出る出口：<strong>扇状地（せんじょうち）</strong>
+                        <br>• 川が海や湖に注ぐ河口：<strong>三角州（さんかくす）</strong>
+                    </p>
+                </div>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+                <button id="btn-close-guide-bottom" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium transition">
+                    シミュレーターに戻る
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Lucideアイコンの初期化
+        lucide.createIcons();
+
+        /**
+         * 堆積と侵食のシミュレーター メインロジック
+         * 1次元ハイトマップ（基盤岩層 + 堆積土砂層）とラグランジュ水粒子による物理シミュレーション
+         */
+        class ErosionSimulator {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                
+                // グリッド解像度（水平方向の分割数）
+                this.numCols = 320;
+                this.bedrock = new Float32Array(this.numCols);      // 基盤岩の高さ（下端からの高さ 0.0〜1.0）
+                this.sediment = new Float32Array(this.numCols);     // 堆積土砂の厚み（0.0〜1.0）
+                this.initialTotal = new Float32Array(this.numCols); // 初期地形の総高さ（比較ライン用）
+                this.waterPool = new Float32Array(this.numCols);    // 溜まり水（湖・池）の深さ
+
+                // 水粒子配列
+                this.particles = [];
+                this.maxParticles = 1400;
+
+                // シミュレーション状態
+                this.isPlaying = true;
+                this.continuousRain = true;
+                this.currentPreset = 'slope_plain';
+                this.activeTool = 'rain'; // 'rain' | 'raise' | 'lower'
+
+                // パラメータ
+                this.params = {
+                    rainRate: 0.50,        // 降雨量
+                    erosionRate: 1.0,      // 侵食力倍率
+                    depositionRate: 1.0,   // 堆積力倍率
+                    bedrockHardness: 0.60  // 基盤岩の硬さ
+                };
+
+                // 統計値
+                this.stats = {
+                    totalEroded: 0,
+                    totalDeposited: 0
+                };
+
+                // マウス/タッチ操作状態
+                this.pointer = {
+                    isDown: false,
+                    x: 0,
+                    y: 0,
+                    normX: 0,
+                    normY: 0
+                };
+
+                this.rainAccumulator = 0;
+                this.lastTime = performance.now();
+
+                this.initPreset(this.currentPreset);
+                this.bindEvents();
+                this.resize();
+            }
+
+            /**
+             * 地形プリセットの生成
+             */
+            initPreset(type) {
+                this.currentPreset = type;
+                this.particles = [];
+                this.waterPool.fill(0);
+                this.stats.totalEroded = 0;
+                this.stats.totalDeposited = 0;
+
+                for (let i = 0; i < this.numCols; i++) {
+                    const t = i / (this.numCols - 1); // 0.0 (左端) 〜 1.0 (右端)
+                    let h = 0.2;
+                    let sed = 0.02;
+
+                    if (type === 'slope_plain') {
+                        // 左側が急峻な山、右側が平坦な平野（扇状地形成モデル）
+                        if (t < 0.35) {
+                            const s = 1 - (t / 0.35);
+                            h = 0.22 + Math.pow(s, 1.45) * 0.58;
+                            sed = 0.03;
+                        } else {
+                            // 緩やかな平野
+                            const p = (t - 0.35) / 0.65;
+                            h = 0.22 - p * 0.07;
+                            sed = 0.035;
+                        }
+                    } else if (type === 'mountain_valley') {
+                        // 左右から中央の深い谷へ向かう地形（V字谷と河床堆積）
+                        const distCenter = Math.abs(t - 0.52) * 2;
+                        h = 0.16 + Math.pow(distCenter, 1.3) * 0.62 + Math.sin(t * 18) * 0.015;
+                        sed = 0.025;
+                    } else if (type === 'basin_lake') {
+                        // 左に山、中央に深い盆地（湖）、右に低い台地（三角州・湖底堆積モデル）
+                        if (t < 0.32) {
+                            const s = 1 - (t / 0.32);
+                            h = 0.28 + Math.pow(s, 1.3) * 0.52;
+                            sed = 0.03;
+                        } else if (t < 0.72) {
+                            // 盆地（くぼみ）
+                            const b = (t - 0.32) / 0.40;
+                            h = 0.28 - Math.sin(b * Math.PI) * 0.16;
+                            sed = 0.02;
+                        } else {
+                            // 右側の堤防・台地
+                            const r = (t - 0.72) / 0.28;
+                            h = 0.28 - r * 0.08;
+                            sed = 0.03;
+                        }
+                    } else if (type === 'random') {
+                        // ランダムな起伏地形（複数波の重ね合わせ）
+                        const phase1 = Math.random() * Math.PI * 2;
+                        const phase2 = Math.random() * Math.PI * 2;
+                        if (i === 0) {
+                            this._rPhase1 = phase1;
+                            this._rPhase2 = phase2;
+                        }
+                        h = 0.42
+                            + Math.sin(t * 5.5 + this._rPhase1) * 0.22
+                            + Math.cos(t * 13.0 + this._rPhase2) * 0.08
+                            + (0.5 - t) * 0.18;
+                        h = Math.max(0.12, Math.min(0.82, h));
+                        sed = 0.03;
+                    }
+
+                    this.bedrock[i] = h;
+                    this.sediment[i] = sed;
+                    this.initialTotal[i] = h + sed;
+                }
+
+                // 湖プリセットの場合はあらかじめ盆地に少し水を入れておく
+                if (type === 'basin_lake') {
+                    this.fillInitialBasinWater();
+                }
+
+                this.updateStatsUI();
+            }
+
+            /**
+             * 盆地に初期水位を設定
+             */
+            fillInitialBasinWater() {
+                const waterLevel = 0.275;
+                for (let i = Math.floor(this.numCols * 0.30); i < Math.floor(this.numCols * 0.75); i++) {
+                    const ground = this.bedrock[i] + this.sediment[i];
+                    if (ground < waterLevel) {
+                        this.waterPool[i] = waterLevel - ground;
+                    }
+                }
+            }
+
+            /**
+             * 総標高の取得（基盤岩 + 堆積土砂）
+             */
+            getTotalHeight(idx) {
+                const clamped = Math.max(0, Math.min(this.numCols - 1, idx));
+                return this.bedrock[clamped] + this.sediment[clamped];
+            }
+
+            /**
+             * 連続座標 x (0 〜 numCols-1) における補間標高と勾配の取得
+             */
+            sampleHeightAndGradient(x) {
+                const i0 = Math.max(0, Math.min(this.numCols - 2, Math.floor(x)));
+                const i1 = i0 + 1;
+                const frac = x - i0;
+
+                const h0 = this.bedrock[i0] + this.sediment[i0];
+                const h1 = this.bedrock[i1] + this.sediment[i1];
+
+                const height = h0 * (1 - frac) + h1 * frac;
+                const gradient = (h1 - h0); // 正なら右上がり、負なら右下がり
+
+                return { height, gradient, index: Math.round(x) };
+            }
+
+            /**
+             * 空間的な安息角スムージング（崖崩れ・土砂の自然な広がり）
+             * 堆積土砂が急勾配になりすぎると隣へ崩れ落ち、扇状地や三角州を横へ広げる
+             */
+            relaxSediment() {
+                const reposeThreshold = 0.011; // 堆積土砂の安息角限界
+                const transferRate = 0.22;
+
+                // 左右交互にスイープして偏りを防ぐ
+                const leftToRight = Math.random() > 0.5;
+                if (leftToRight) {
+                    for (let i = 0; i < this.numCols - 1; i++) {
+                        this.relaxPair(i, i + 1, reposeThreshold, transferRate);
+                    }
+                } else {
+                    for (let i = this.numCols - 1; i > 0; i--) {
+                        this.relaxPair(i, i - 1, reposeThreshold, transferRate);
+                    }
+                }
+            }
+
+            relaxPair(a, b, threshold, rate) {
+                const ha = this.bedrock[a] + this.sediment[a];
+                const hb = this.bedrock[b] + this.sediment[b];
+                const diff = ha - hb;
+
+                if (diff > threshold && this.sediment[a] > 0.0005) {
+                    const excess = (diff - threshold) * rate;
+                    const moved = Math.min(this.sediment[a], excess);
+                    this.sediment[a] -= moved;
+                    this.sediment[b] += moved;
+                }
+            }
+
+            /**
+             * 水粒子の生成
+             */
+            spawnRaindrop(normX = null, normY = null) {
+                if (this.particles.length >= this.maxParticles) return;
+
+                let x;
+                if (normX !== null) {
+                    // ユーザー指定位置付近にばらつかせて生成
+                    x = (normX + (Math.random() - 0.5) * 0.06) * (this.numCols - 1);
+                } else {
+                    // 連続降雨：プリセットに応じて上流側にやや多く降らせる
+                    if (this.currentPreset === 'slope_plain' || this.currentPreset === 'basin_lake') {
+                        x = Math.pow(Math.random(), 1.35) * (this.numCols - 2);
+                    } else {
+                        x = Math.random() * (this.numCols - 2);
+                    }
+                }
+                x = Math.max(1, Math.min(this.numCols - 2, x));
+
+                const groundH = this.getTotalHeight(Math.round(x));
+                const startY = normY !== null ? Math.max(groundH + 0.02, 1 - normY) : Math.min(0.98, groundH + 0.25 + Math.random() * 0.25);
+
+                this.particles.push({
+                    x: x,
+                    y: startY,
+                    vx: (Math.random() - 0.5) * 0.08,
+                    vy: -0.005,
+                    sediment: 0,       // 運搬中の土砂量
+                    water: 1.0,        // 水量（蒸発で減少）
+                    grounded: false,   // 地表に接地しているか
+                    age: 0
+                });
+            }
+
+            /**
+             * ユーザーブラシによる地形変形（隆起 / 掘削）
+             */
+            applyTerrainBrush() {
+                if (!this.pointer.isDown) return;
+
+                if (this.activeTool === 'rain') {
+                    // ブラシ位置から集中豪雨を降らせる
+                    const burst = Math.ceil(4 + this.params.rainRate * 10);
+                    for (let k = 0; k < burst; k++) {
+                        this.spawnRaindrop(this.pointer.normX, this.pointer.normY);
+                    }
+                    return;
+                }
+
+                const centerIdx = Math.floor(this.pointer.normX * (this.numCols - 1));
+                const radius = Math.floor(this.numCols * 0.06); // ブラシ半径
+                const strength = 0.0045;
+
+                for (let i = centerIdx - radius; i <= centerIdx + radius; i++) {
+                    if (i < 0 || i >= this.numCols) continue;
+                    const dist = Math.abs(i - centerIdx) / radius;
+                    const falloff = Math.cos(dist * Math.PI * 0.5); // 滑らかな釣鐘型
+
+                    if (this.activeTool === 'raise') {
+                        // 隆起・盛り土
+                        this.bedrock[i] = Math.min(0.88, this.bedrock[i] + strength * falloff);
+                    } else if (this.activeTool === 'lower') {
+                        // 掘削・沈降（まず堆積土砂を削り、次に基盤岩を削る）
+                        let dig = strength * falloff;
+                        if (this.sediment[i] > 0) {
+                            const sedDig = Math.min(this.sediment[i], dig);
+                            this.sediment[i] -= sedDig;
+                            dig -= sedDig;
+                        }
+                        if (dig > 0) {
+                            this.bedrock[i] = Math.max(0.05, this.bedrock[i] - dig);
+                        }
+                    }
+                }
+            }
+
+            /**
+             * 溜まり水（湖・池）の更新と自然な浸透・蒸発
+             */
+            updateWaterPools() {
+                // 水面の平滑化（水は高い方から低い方へ一瞬で広がる）
+                for (let iter = 0; iter < 3; iter++) {
+                    for (let i = 0; i < this.numCols - 1; i++) {
+                        if (this.waterPool[i] <= 0 && this.waterPool[i + 1] <= 0) continue;
+                        const surfA = this.bedrock[i] + this.sediment[i] + this.waterPool[i];
+                        const surfB = this.bedrock[i + 1] + this.sediment[i + 1] + this.waterPool[i + 1];
+                        const diff = surfA - surfB;
+
+                        if (diff > 0.0005 && this.waterPool[i] > 0) {
+                            const flow = Math.min(this.waterPool[i], diff * 0.45);
+                            this.waterPool[i] -= flow;
+                            this.waterPool[i + 1] += flow;
+                        } else if (diff < -0.0005 && this.waterPool[i + 1] > 0) {
+                            const flow = Math.min(this.waterPool[i + 1], -diff * 0.45);
+                            this.waterPool[i + 1] -= flow;
+                            this.waterPool[i] += flow;
+                        }
+                    }
+                }
+
+                // 端からの流出とわずかな蒸発
+                this.waterPool[0] *= 0.8;
+                this.waterPool[this.numCols - 1] *= 0.8;
+                for (let i = 0; i < this.numCols; i++) {
+                    if (this.waterPool[i] > 0) {
+                        this.waterPool[i] = Math.max(0, this.waterPool[i] - 0.00004);
+                    }
+                }
+            }
+
+            /**
+             * 1フレーム分の物理シミュレーション更新
+             */
+            step() {
+                // 1. ユーザー操作の適用
+                this.applyTerrainBrush();
+
+                // 2. 連続降雨による水粒子生成
+                if (this.continuousRain) {
+                    this.rainAccumulator += this.params.rainRate * 4.5;
+                    while (this.rainAccumulator >= 1.0) {
+                        this.spawnRaindrop();
+                        this.rainAccumulator -= 1.0;
+                    }
+                }
+
+                // 3. 各水粒子の移動・侵食・運搬・堆積
+                const gravity = 0.0014;
+                const friction = 0.92;
+                const minSlope = 0.0015;
+
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.age++;
+
+                    const sample = this.sampleHeightAndGradient(p.x);
+                    const groundY = sample.height;
+                    const idx = Math.max(0, Math.min(this.numCols - 1, sample.index));
+                    const poolSurface = groundY + this.waterPool[idx];
+
+                    // 空中落下フェーズ
+                    if (!p.grounded) {
+                        p.vy -= gravity;
+                        p.x += p.vx;
+                        p.y += p.vy;
+
+                        if (p.y <= groundY) {
+                            p.y = groundY;
+                            p.grounded = true;
+                            // 着地時の斜面に沿った初速
+                            p.vx = -sample.gradient * 18.0 + (Math.random() - 0.5) * 0.15;
+                        }
+                    } else {
+                        // 地表流下フェーズ
+                        const slope = sample.gradient; // 負なら右へ下り、正なら左へ下り
+                        const accel = -slope * 3.8;    // 急斜面ほど強く加速
+
+                        p.vx = p.vx * friction + accel;
+                        // 速度上限クランプ
+                        p.vx = Math.max(-2.6, Math.min(2.6, p.vx));
+
+                        // 水たまり（湖・海）に入った場合、水の抵抗で急減速
+                        const inWaterPool = this.waterPool[idx] > 0.008;
+                        if (inWaterPool) {
+                            p.vx *= 0.65;
+                        }
+
+                        p.x += p.vx;
+
+                        // 画面端到達で流出
+                        if (p.x <= 0.5 || p.x >= this.numCols - 1.5) {
+                            // 残っていた土砂を端付近に少し落とす
+                            const edgeIdx = p.x <= 0.5 ? 1 : this.numCols - 2;
+                            if (p.sediment > 0) {
+                                this.sediment[edgeIdx] += p.sediment * 0.4;
+                                this.stats.totalDeposited += p.sediment * 0.4 * 1000;
+                            }
+                            this.particles.splice(i, 1);
+                            continue;
+                        }
+
+                        const newSample = this.sampleHeightAndGradient(p.x);
+                        p.y = newSample.height;
+
+                        // 現在の速度と斜面勾配から「土砂運搬能力（Capacity）」を計算
+                        const speed = Math.abs(p.vx);
+                        const absSlope = Math.abs(newSample.gradient);
+                        
+                        // 速度が速く、勾配が急なほど多くの土砂を運べる
+                        let capacity = (speed * 0.012 + absSlope * 0.25) * this.params.erosionRate;
+                        if (inWaterPool) {
+                            capacity *= 0.12; // 湖や海に入ると運搬能力が激減（三角州・湖底堆積）
+                        }
+
+                        const targetIdx = Math.max(0, Math.min(this.numCols - 1, Math.round(p.x)));
+
+                        if (p.sediment > capacity) {
+                            // 【堆積 (Deposition)】運搬能力を超えた分の土砂を地表に積もらせる
+                            const depositAmount = (p.sediment - capacity) * 0.18 * this.params.depositionRate;
+                            const actualDeposit = Math.min(p.sediment, depositAmount);
+
+                            p.sediment -= actualDeposit;
+                            this.sediment[targetIdx] += actualDeposit;
+                            this.stats.totalDeposited += actualDeposit * 1000;
+                        } else if (speed > 0.18 && !inWaterPool) {
+                            // 【侵食 (Erosion)】運搬能力に余裕があり、十分な流速がある場合に削り取る
+                            let erodeDemand = (capacity - p.sediment) * 0.065 * this.params.erosionRate;
+                            erodeDemand = Math.min(erodeDemand, 0.0025); // 1ステップでの過剰掘削防止
+
+                            let erodedTotal = 0;
+
+                            // まず柔らかい「堆積土砂層」から優先的に削る
+                            if (this.sediment[targetIdx] > 0) {
+                                const sedErode = Math.min(this.sediment[targetIdx], erodeDemand * 1.6);
+                                this.sediment[targetIdx] -= sedErode;
+                                erodedTotal += sedErode;
+                                erodeDemand -= sedErode * 0.6;
+                            }
+
+                            // 次に硬い「基盤岩」を硬さに応じて削る
+                            if (erodeDemand > 0 && this.bedrock[targetIdx] > 0.05) {
+                                const softness = 1.0 - (this.params.bedrockHardness * 0.88);
+                                const rockErode = Math.min(this.bedrock[targetIdx] - 0.05, erodeDemand * softness);
+                                this.bedrock[targetIdx] -= rockErode;
+                                erodedTotal += rockErode;
+                            }
+
+                            p.sediment += erodedTotal;
+                            this.stats.totalEroded += erodedTotal * 1000;
+                        }
+
+                        // 水量の減少（蒸発・浸透）
+                        p.water -= 0.0022;
+
+                        // くぼみで完全に停止した水粒子は溜まり水（湖）に変化する
+                        if (speed < 0.025 && p.age > 45) {
+                            if (p.sediment > 0) {
+                                this.sediment[targetIdx] += p.sediment;
+                                this.stats.totalDeposited += p.sediment * 1000;
+                                p.sediment = 0;
+                            }
+                            this.waterPool[targetIdx] = Math.min(0.25, this.waterPool[targetIdx] + 0.0025);
+                            this.particles.splice(i, 1);
+                            continue;
+                        }
+
+                        // 寿命・蒸発による消滅（残った土砂はその場に堆積）
+                        if (p.water <= 0 || p.age > 650) {
+                            if (p.sediment > 0) {
+                                this.sediment[targetIdx] += p.sediment;
+                                this.stats.totalDeposited += p.sediment * 1000;
+                            }
+                            this.particles.splice(i, 1);
+                            continue;
+                        }
+                    }
+                }
+
+                // 4. 堆積土砂の安息角スムージング（自然な扇状地・三角州の広がり）
+                this.relaxSediment();
+
+                // 5. 溜まり水（湖・池）の水面計算
+                this.updateWaterPools();
+            }
+
+            /**
+             * Canvasへの描画処理
+             */
+            render() {
+                const w = this.canvas.width;
+                const h = this.canvas.height;
+                const ctx = this.ctx;
+
+                ctx.clearRect(0, 0, w, h);
+
+                // 1. 空のグラデーション背景
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+                skyGrad.addColorStop(0, '#0c192c');
+                skyGrad.addColorStop(0.55, '#162b47');
+                skyGrad.addColorStop(1, '#1e293b');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, w, h);
+
+                // 背景の薄いグリッド線（標高スケール感）
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+                ctx.lineWidth = 1;
+                for (let gy = 1; gy < 6; gy++) {
+                    const yPos = (h / 6) * gy;
+                    ctx.beginPath();
+                    ctx.moveTo(0, yPos);
+                    ctx.lineTo(w, yPos);
+                    ctx.stroke();
+                }
+
+                const stepX = w / (this.numCols - 1);
+
+                // 2. 溜まり水（湖・池）の描画
+                ctx.fillStyle = 'rgba(14, 165, 233, 0.42)';
+                ctx.beginPath();
+                ctx.moveTo(0, h);
+                for (let i = 0; i < this.numCols; i++) {
+                    const x = i * stepX;
+                    const waterTop = this.bedrock[i] + this.sediment[i] + this.waterPool[i];
+                    const y = h - waterTop * h;
+                    ctx.lineTo(x, y);
+                }
+                ctx.lineTo(w, h);
+                ctx.closePath();
+                ctx.fill();
+
+                // 水面のハイライト線
+                ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                let drawingWaterLine = false;
+                for (let i = 0; i < this.numCols; i++) {
+                    if (this.waterPool[i] > 0.004) {
+                        const x = i * stepX;
+                        const waterTop = this.bedrock[i] + this.sediment[i] + this.waterPool[i];
+                        const y = h - waterTop * h;
+                        if (!drawingWaterLine) {
+                            ctx.moveTo(x, y);
+                            drawingWaterLine = true;
+                        } else {
+                            ctx.lineTo(x, y);
+                        }
+                    } else {
+                        drawingWaterLine = false;
+                    }
+                }
+                ctx.stroke();
+
+                // 3. 堆積土砂層（Sediment）の描画（基盤岩の上に重なる層）
+                const sedGrad = ctx.createLinearGradient(0, h * 0.2, 0, h);
+                sedGrad.addColorStop(0, '#eab364');
+                sedGrad.addColorStop(0.5, '#c9883e');
+                sedGrad.addColorStop(1, '#9a6226');
+
+                ctx.fillStyle = sedGrad;
+                ctx.beginPath();
+                ctx.moveTo(0, h);
+                for (let i = 0; i < this.numCols; i++) {
+                    const x = i * stepX;
+                    const totalH = this.bedrock[i] + this.sediment[i];
+                    const y = h - totalH * h;
+                    ctx.lineTo(x, y);
+                }
+                ctx.lineTo(w, h);
+                ctx.closePath();
+                ctx.fill();
+
+                // 堆積土砂の表面エッジハイライト
+                ctx.strokeStyle = 'rgba(253, 224, 171, 0.55)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (let i = 0; i < this.numCols; i++) {
+                    const x = i * stepX;
+                    const totalH = this.bedrock[i] + this.sediment[i];
+                    const y = h - totalH * h;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                // 4. 基盤岩層（Bedrock）の描画
+                const rockGrad = ctx.createLinearGradient(0, h * 0.15, 0, h);
+                rockGrad.addColorStop(0, '#574e46');
+                rockGrad.addColorStop(0.45, '#3f3832');
+                rockGrad.addColorStop(1, '#26221e');
+
+                ctx.fillStyle = rockGrad;
+                ctx.beginPath();
+                ctx.moveTo(0, h);
+                for (let i = 0; i < this.numCols; i++) {
+                    const x = i * stepX;
+                    const y = h - this.bedrock[i] * h;
+                    ctx.lineTo(x, y);
+                }
+                ctx.lineTo(w, h);
+                ctx.closePath();
+                ctx.fill();
+
+                // 基盤岩の地層ストライプ模様（地質断面らしさの演出）
+                ctx.save();
+                ctx.clip(); // 基盤岩のパス内のみにクリップ
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+                ctx.lineWidth = 2;
+                for (let layer = 1; layer <= 8; layer++) {
+                    ctx.beginPath();
+                    for (let i = 0; i < this.numCols; i += 4) {
+                        const x = i * stepX;
+                        const wave = Math.sin(i * 0.04 + layer) * 14;
+                        const y = (h / 8) * layer + wave;
+                        if (i === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // 基盤岩の上面境界線
+                ctx.strokeStyle = 'rgba(168, 162, 158, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let i = 0; i < this.numCols; i++) {
+                    const x = i * stepX;
+                    const y = h - this.bedrock[i] * h;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                // 5. 初期地形ライン（破線）の描画：侵食された場所と堆積した場所が一目でわかる
+                ctx.save();
+                ctx.setLineDash([5, 5]);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (let i = 0; i < this.numCols; i++) {
+                    const x = i * stepX;
+                    const y = h - this.initialTotal[i] * h;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+                ctx.restore();
+
+                // 6. 水粒子と運搬中の土砂粒子の描画
+                for (let i = 0; i < this.particles.length; i++) {
+                    const p = this.particles[i];
+                    const px = p.x * stepX;
+                    const py = h - p.y * h;
+
+                    if (!p.grounded) {
+                        // 雨粒（縦長のしずく線）
+                        ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+                        ctx.lineWidth = 1.4;
+                        ctx.beginPath();
+                        ctx.moveTo(px, py - 5);
+                        ctx.lineTo(px + p.vx * 8, py + 3);
+                        ctx.stroke();
+                    } else {
+                        // 地表を流れる水流粒子
+                        // 土砂を多く含んでいるほど水色から黄土色（濁流色）へ変化させる
+                        const loadRatio = Math.min(1.0, p.sediment * 85);
+                        if (loadRatio > 0.25) {
+                            // 運搬土砂が多い濁流
+                            ctx.fillStyle = `rgba(245, 185, 85, ${0.65 + loadRatio * 0.3})`;
+                            ctx.beginPath();
+                            ctx.arc(px, py - 2, 2.3 + loadRatio * 1.2, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else {
+                            // 澄んだ水流
+                            ctx.fillStyle = 'rgba(56, 189, 248, 0.82)';
+                            ctx.beginPath();
+                            ctx.arc(px, py - 2, 2.1, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                }
+
+                // 7. ユーザーブラシカーソルのプレビュー表示
+                if (this.pointer.x > 0 && this.pointer.y > 0) {
+                    const brushPx = (this.numCols * 0.06) * stepX;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(this.pointer.x, this.pointer.y, brushPx, 0, Math.PI * 2);
+                    if (this.activeTool === 'rain') {
+                        ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+                        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+                    } else if (this.activeTool === 'raise') {
+                        ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+                        ctx.fillStyle = 'rgba(251, 191, 36, 0.1)';
+                    } else {
+                        ctx.strokeStyle = 'rgba(251, 113, 133, 0.7)';
+                        ctx.fillStyle = 'rgba(251, 113, 133, 0.1)';
+                    }
+                    ctx.lineWidth = 1.5;
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            /**
+             * 統計情報のUI更新
+             */
+            updateStatsUI() {
+                document.getElementById('stat-eroded').textContent = `${Math.round(this.stats.totalEroded).toLocaleString()} m³`;
+                document.getElementById('stat-deposited').textContent = `${Math.round(this.stats.totalDeposited).toLocaleString()} m³`;
+                document.getElementById('stat-particles').textContent = this.particles.length.toLocaleString();
+            }
+
+            /**
+             * リサイズ処理
+             */
+            resize() {
+                const wrapper = document.getElementById('canvas-wrapper');
+                const rect = wrapper.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                this.canvas.width = rect.width * dpr;
+                this.canvas.height = rect.height * dpr;
+                this.render();
+            }
+
+            /**
+             * ポインター座標の正規化計算
+             */
+            updatePointerCoords(clientX, clientY) {
+                const rect = this.canvas.getBoundingClientRect();
+                const dpr = this.canvas.width / rect.width;
+                const relX = clientX - rect.left;
+                const relY = clientY - rect.top;
+
+                this.pointer.x = relX * dpr;
+                this.pointer.y = relY * dpr;
+                this.pointer.normX = Math.max(0, Math.min(1, relX / rect.width));
+                this.pointer.normY = Math.max(0, Math.min(1, relY / rect.height));
+            }
+
+            /**
+             * イベントリスナーの登録
+             */
+            bindEvents() {
+                window.addEventListener('resize', () => this.resize());
+
+                // マウスイベント
+                this.canvas.addEventListener('mousedown', (e) => {
+                    this.pointer.isDown = true;
+                    this.updatePointerCoords(e.clientX, e.clientY);
+                });
+                window.addEventListener('mousemove', (e) => {
+                    this.updatePointerCoords(e.clientX, e.clientY);
+                });
+                window.addEventListener('mouseup', () => {
+                    this.pointer.isDown = false;
+                });
+                this.canvas.addEventListener('mouseleave', () => {
+                    this.pointer.x = -100;
+                    this.pointer.y = -100;
+                });
+
+                // タッチイベント（スマホ・タブレット対応）
+                this.canvas.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    if (e.touches.length > 0) {
+                        this.pointer.isDown = true;
+                        this.updatePointerCoords(e.touches[0].clientX, e.touches[0].clientY);
+                    }
+                }, { passive: false });
+
+                this.canvas.addEventListener('touchmove', (e) => {
+                    e.preventDefault();
+                    if (e.touches.length > 0) {
+                        this.updatePointerCoords(e.touches[0].clientX, e.touches[0].clientY);
+                    }
+                }, { passive: false });
+
+                window.addEventListener('touchend', () => {
+                    this.pointer.isDown = false;
+                    this.pointer.x = -100;
+                    this.pointer.y = -100;
+                });
+            }
+        }
+
+        // ページロード完了時にシミュレーター起動
+        window.onload = function () {
+            const canvas = document.getElementById('simCanvas');
+            const sim = new ErosionSimulator(canvas);
+
+            let frameCount = 0;
+
+            // メインアニメーションループ
+            function animate() {
+                if (sim.isPlaying) {
+                    // 1フレームあたり2サブステップ回すことで滑らかかつ高速な地形変化を実現
+                    sim.step();
+                    sim.step();
+                }
+                sim.render();
+
+                frameCount++;
+                if (frameCount % 6 === 0) {
+                    sim.updateStatsUI();
+                }
+                requestAnimationFrame(animate);
+            }
+            animate();
+
+            // --- UIコントロールのイベント連携 ---
+
+            // 1. 操作ツール切り替え
+            const toolBtns = document.querySelectorAll('.tool-btn');
+            const toolHint = document.getElementById('tool-hint');
+            const hints = {
+                rain: '画面をドラッグして雨を降らせます',
+                raise: '画面をドラッグして地形を隆起させます',
+                lower: '画面をドラッグして地形を掘削します'
+            };
+
+            toolBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    toolBtns.forEach(b => {
+                        b.classList.remove('active', 'bg-sky-600', 'text-white', 'shadow-md');
+                        b.classList.add('bg-slate-800', 'text-slate-300');
+                    });
+                    btn.classList.add('active', 'bg-sky-600', 'text-white', 'shadow-md');
+                    btn.classList.remove('bg-slate-800', 'text-slate-300');
+
+                    sim.activeTool = btn.dataset.tool;
+                    toolHint.textContent = hints[sim.activeTool] || '';
+                });
+            });
+
+            // 2. 連続降雨トグル
+            const btnRainToggle = document.getElementById('btn-continuous-rain');
+            const rainStatusText = document.getElementById('rain-status-text');
+            btnRainToggle.addEventListener('click', () => {
+                sim.continuousRain = !sim.continuousRain;
+                rainStatusText.textContent = sim.continuousRain ? 'ON' : 'OFF';
+                if (sim.continuousRain) {
+                    btnRainToggle.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-sky-500/20 text-sky-300 border border-sky-500/40';
+                } else {
+                    btnRainToggle.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-slate-800 text-slate-400 border border-slate-700';
+                }
+            });
+
+            // 3. 再生 / 一時停止
+            const btnPlayPause = document.getElementById('btn-play-pause');
+            btnPlayPause.addEventListener('click', () => {
+                sim.isPlaying = !sim.isPlaying;
+                btnPlayPause.innerHTML = sim.isPlaying
+                    ? '<i data-lucide="pause" class="w-4 h-4"></i>'
+                    : '<i data-lucide="play" class="w-4 h-4 text-emerald-400"></i>';
+                lucide.createIcons();
+            });
+
+            // 4. リセットボタン
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                sim.initPreset(sim.currentPreset);
+            });
+
+            // 5. 地形プリセット切り替え
+            const presetBtns = document.querySelectorAll('.preset-btn');
+            const observationTip = document.getElementById('observation-tip');
+            const tips = {
+                slope_plain: '「急斜面と平野」では、山から流れ出た水が平地に出た瞬間に急に遅くなり、運んできた土砂を扇状に堆積させます（<strong>扇状地</strong>の形成）。',
+                mountain_valley: '「山と谷」では、左右の急斜面から中央の谷底へ水が集中し、川底を深く削りながら（<strong>V字谷</strong>）下流へと土砂を運びます。',
+                basin_lake: '「盆地・湖と河口」では、山地から削られた土砂が湖の入り口で急激に減速し、水底に厚く積もって<strong>三角州</strong>のように前進していきます。',
+                random: '「ランダム地形」では、高い尾根が削られて低い窪地が埋め立てられ、長い時間をかけて地形全体が平坦化（準平原化）していく様子が観察できます。'
+            };
+
+            presetBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    presetBtns.forEach(b => {
+                        b.classList.remove('active', 'border-emerald-500/50', 'bg-emerald-500/15', 'text-emerald-200');
+                        b.classList.add('border-slate-800', 'bg-slate-800/60', 'text-slate-300');
+                        const sub = b.querySelector('div:last-child');
+                        if (sub) sub.className = 'text-[10px] text-slate-400 mt-0.5';
+                    });
+                    btn.classList.add('active', 'border-emerald-500/50', 'bg-emerald-500/15', 'text-emerald-200');
+                    btn.classList.remove('border-slate-800', 'bg-slate-800/60', 'text-slate-300');
+                    const sub = btn.querySelector('div:last-child');
+                    if (sub) sub.className = 'text-[10px] text-emerald-300/80 mt-0.5';
+
+                    const preset = btn.dataset.preset;
+                    sim.initPreset(preset);
+                    observationTip.innerHTML = tips[preset] || '';
+                });
+            });
+
+            // 6. パラメータスライダー連携
+            const sliderRain = document.getElementById('slider-rain');
+            const valRain = document.getElementById('val-rain');
+            sliderRain.addEventListener('input', (e) => {
+                const v = parseInt(e.target.value, 10);
+                sim.params.rainRate = v / 100;
+                const label = v < 30 ? '小雨' : v > 75 ? '豪雨' : '標準';
+                valRain.textContent = `${label} (${v}%)`;
+            });
+
+            const sliderErosion = document.getElementById('slider-erosion');
+            const valErosion = document.getElementById('val-erosion');
+            sliderErosion.addEventListener('input', (e) => {
+                const v = parseInt(e.target.value, 10);
+                sim.params.erosionRate = v / 100;
+                const label = v < 60 ? '弱い' : v > 150 ? '強い' : '標準';
+                valErosion.textContent = `${label} (${(v / 100).toFixed(1)}x)`;
+            });
+
+            const sliderDeposition = document.getElementById('slider-deposition');
+            const valDeposition = document.getElementById('val-deposition');
+            sliderDeposition.addEventListener('input', (e) => {
+                const v = parseInt(e.target.value, 10);
+                sim.params.depositionRate = v / 100;
+                const label = v < 60 ? '低い' : v > 150 ? '高い' : '標準';
+                valDeposition.textContent = `${label} (${(v / 100).toFixed(1)}x)`;
+            });
+
+            const sliderHardness = document.getElementById('slider-hardness');
+            const valHardness = document.getElementById('val-hardness');
+            sliderHardness.addEventListener('input', (e) => {
+                const v = parseInt(e.target.value, 10);
+                sim.params.bedrockHardness = v / 100;
+                const label = v < 35 ? '軟らかい' : v > 75 ? '硬い' : '普通';
+                valHardness.textContent = `${label} (${v}%)`;
+            });
+
+            // 7. 解説モーダルの開閉
+            const guideModal = document.getElementById('guide-modal');
+            const openGuide = () => {
+                guideModal.classList.remove('hidden');
+                guideModal.classList.add('flex');
+            };
+            const closeGuide = () => {
+                guideModal.classList.add('hidden');
+                guideModal.classList.remove('flex');
+            };
+            document.getElementById('btn-guide').addEventListener('click', openGuide);
+            document.getElementById('btn-close-guide').addEventListener('click', closeGuide);
+            document.getElementById('btn-close-guide-bottom').addEventListener('click', closeGuide);
+            guideModal.addEventListener('click', (e) => {
+                if (e.target === guideModal) closeGuide();
+            });
+        };
+    </script>
+</body>
+</html>
